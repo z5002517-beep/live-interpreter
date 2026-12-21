@@ -1,0 +1,31 @@
+﻿실시간 다국어 통역 대본
+방 코드: FNS8
+일시: 2026-12-22 03:00:19 ~ 2026-12-22 03:01:53 (Asia/Seoul)
+문장 수: 3
+형식: 문장마다 한국어 원문(KO)과 5개 언어 번역(EN·ZH·JA·VI·TH)을 시간순으로 정리
+
+================================================================
+
+[1] 03:00:19 (시작 후 +00:00)
+KO: 안녕하세요, 오늘 국제관계분석 수업을 시작하겠습니다.
+EN: Hello. Today, we will begin the International Relations Analysis class.
+ZH: 大家好，今天我们将开始国际关系分析课程。
+JA: こんにちは。今日は国際関係分析の授業を始めます。
+VI: Xin chào, hôm nay chúng ta sẽ bắt đầu tiết học Phân tích quan hệ quốc tế.
+TH: สวัสดีครับ วันนี้เราจะเริ่มเรียนวิชาการวิเคราะห์ความสัมพันธ์ระหว่างประเทศกันครับ
+
+[2] 03:01:07 (시작 후 +00:48)
+KO: 다음으로 세 가지 분석틀을 비교해 보겠습니다.
+EN: Next, let's compare the three analytical frameworks.
+ZH: 接下来，我们将比较三种分析框架。
+JA: 次に、3つの分析フレームワークを比較してみましょう。
+VI: Tiếp theo, chúng ta sẽ so sánh ba khung phân tích.
+TH: ต่อไปเราจะมาเปรียบเทียบกรอบการวิเคราะห์ทั้งสามกรอบกัน
+
+[3] 03:01:53 (시작 후 +01:34)
+KO: 마지막으로 발표자 화면의 대본 저장 기능을 확인하겠습니다.
+EN: Finally, let's check the script saving feature on the presenter screen.
+ZH: 最后，我们将查看演示者屏幕上的脚本保存功能。
+JA: 最後に、プレゼンター画面のスクリプト保存機能を確認します。
+VI: Cuối cùng, chúng ta sẽ kiểm tra chức năng lưu bản thảo trên màn hình người thuyết trình.
+TH: สุดท้ายนี้ เราจะมาตรวจสอบฟังก์ชันการบันทึกสคริปต์บนหน้าจอของผู้บรรยายกันค่ะ

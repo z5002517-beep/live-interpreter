@@ -3,8 +3,14 @@
 한국어로 말하면 **English · 中文 · 日本語 · Tiếng Việt · ภาษาไทย** 자막과 음성이 실시간으로 나오는 수업·세미나용 웹앱입니다.
 최대 **300명 이상 동시 접속**을 무료 인프라만으로 받을 수 있게 설계했고, **Netlify**에 그대로 배포됩니다.
 
-- 라이브: Netlify 사이트 (`https://<site>.netlify.app`)
-- 저장소: GitHub `z5002517-beep/live-interpreter`
+- 라이브: **https://live-interpreter-yonsei.netlify.app**
+- 저장소: GitHub `z5002517-beep/live-interpreter` (public, `main`)
+- Netlify: YONSEI 팀(`ojmbrt78@gmail.com`) 프로젝트 `live-interpreter-yonsei` — GitHub 저장소 `main`과 연결되어 push하면 자동 배포 (Build command `npm ci`, publish `public`, 설정은 `netlify.toml`)
+- 증거: `screenshots/`(라이브 발표자·청중 화면), `samples/통역대본_예시_FNS8.txt`(실제 내려받은 대본)
+
+### 이 저장소에 push 하는 방법 (작업 환경 메모)
+
+이 작업 환경에는 `ssh` 클라이언트가 없다. 저장소에는 쓰기 가능한 deploy key(`pickle-deploy (live-interpreter push)`)가 등록되어 있고, `git config core.sshCommand`가 `python3 /workspace/.ssh/git_ssh_relay.py`(paramiko SSH 릴레이)를 가리킨다. 키 파일은 저장소 밖(`/workspace/.ssh/li_deploy_ed25519`)에 있고 GitHub Settings → Deploy keys에서 언제든 폐기할 수 있다. `@ojmbrt` 협업자 초대는 대기 상태다(수락되면 Pickle의 GitHub 연결로 직접 push 가능).
 
 ---
 
@@ -114,5 +120,5 @@ npx netlify dev
 ## 알려진 한계
 - 음성 인식(Web Speech API)은 Chrome·Edge·Safari만 지원하고, 한국어 인식은 브라우저 음성 서비스(인터넷)를 사용합니다. Firefox는 텍스트 입력만 됩니다.
 - TTS 음성은 기기·브라우저의 음성 엔진에 따라 다릅니다. 일부 안드로이드 기기는 설정 → TTS에서 해당 언어 음성 데이터를 추가로 설치해야 합니다.
-- 무료 번역(Google gtx/MyMemory)은 비공식 공개 엔드포인트라 품질·한도가 들쭉날쭉할 수 있습니다. 중요한 수업·세미나는 Gemini/OpenAI API 모드를 권장합니다.
+- 무료 번역(Google gtx/MyMemory)은 비공식 공개 엔드포인트라 품질·한도가 들쭉날쭉할 수 있습니다. 중요한 수업·세미나는 Gemini/OpenAI API 모드를 권장합니다. (2026-12-22 실측: Netlify 함수 출구 IP에서 Google gtx가 HTTP 429를 반환해 무료 모드는 MyMemory로 폴백 동작 — 품질은 준수하나 하루 글자 수 한도가 있습니다.)
 - 방 데이터는 자동 삭제되지 않습니다(Blobs에 남음).
