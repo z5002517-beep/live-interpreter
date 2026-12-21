@@ -4,28 +4,31 @@ export default async () => {
   const probe = async (name, url, opts = {}) => {
     try {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 8000);
+      const timer = setTimeout(() => ctrl.abort(), 9000);
       const res = await fetch(url, { ...opts, signal: ctrl.signal });
       clearTimeout(timer);
       const text = await res.text().catch(() => "");
-      out[name] = { status: res.status, ct: res.headers.get("content-type"), body: text.slice(0, 200) };
+      out[name] = { status: res.status, ct: res.headers.get("content-type"), body: text.slice(0, 180) };
     } catch (e) {
       out[name] = { error: String((e && e.message) || e) };
     }
   };
-  const q = encodeURIComponent("안녕하세요");
+  const q = "안녕하세요";
+  const qe = encodeURIComponent(q);
   const ua =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
-  await probe("gtx_headers", `https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=${q}`, {
-    headers: { "user-agent": ua, accept: "application/json,text/plain,*/*", "accept-language": "ko-KR,ko;q=0.9" },
-  });
-  await probe("gtx_plain", `https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=${q}`);
-  await probe("gtx_t", `https://translate.googleapis.com/translate_a/t?client=gtx&sl=ko&tl=en&q=${q}`, { headers: { "user-agent": ua } });
-  await probe("clients5", `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=ko&tl=en&q=${q}`, { headers: { "user-agent": ua } });
-  await probe("gtranslate", `https://translate.google.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=${q}`, { headers: { "user-agent": ua } });
-  await probe("lingva_ml", `https://lingva.ml/api/v1/ko/en/${q}`, { headers: { "user-agent": ua } });
-  await probe("mymemory", `https://api.mymemory.translated.net/get?q=${q}&langpair=ko|en`);
-  await probe("edge_auth", "https://edge.microsoft.com/translate/auth");
+  const H = { headers: { "user-agent": ua, accept: "application/json,text/plain,*/*" } };
+  const jsonPost = (data) => ({ method: "POST", headers: { "content-type": "application/json", accept: "application/json", "user-agent": ua }, body: JSON.stringify(data) });
+
+  await probe("simplytranslate", `https://simplytranslate.org/api/translate/?engine=google&from=ko&to=en&text=${qe}`, H);
+  await probe("st_tokhmi", `https://st.tokhmi.xyz/api/translate/?engine=google&from=ko&to=en&text=${qe}`, H);
+  await probe("lingva_garuda", `https://lingva.garudalinux.org/api/v1/ko/en/${qe}`, H);
+  await probe("lingva_lunar", `https://lingva.lunar.icu/api/v1/ko/en/${qe}`, H);
+  await probe("libre_terraprint", "https://translate.terraprint.co/translate", jsonPost({ q, source: "ko", target: "en", format: "text" }));
+  await probe("libre_de", "https://libretranslate.de/translate", jsonPost({ q, source: "ko", target: "en", format: "text" }));
+  await probe("libre_vern", "https://lt.vern.cc/translate", jsonPost({ q, source: "ko", target: "en", format: "text" }));
+  await probe("libre_fedilab", "https://translate.fedilab.app/translate", jsonPost({ q, source: "ko", target: "en", format: "text" }));
+  await probe("mymemory_de", `https://api.mymemory.translated.net/get?q=${qe}&langpair=ko|en&de=liveinterpreter%40example.com`);
   return new Response(JSON.stringify(out, null, 1), {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
