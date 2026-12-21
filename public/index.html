@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>실시간 다국어 통역 · Live Interpreter</title>
+  <meta name="description" content="한국어로 말하면 English·中文·日本語·Tiếng Việt·ภาษาไทย 자막과 음성으로 — 수업·세미나용 실시간 다국어 통역 (최대 300명 동시 접속)">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%99%EF%B8%8F%3C/text%3E%3C/svg%3E">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('li_theme');
+        if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      } catch (e) { document.documentElement.dataset.theme = 'light'; }
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- ===================== HOME ===================== -->
+<main id="view-home" class="view">
+  <header class="hero">
+    <div class="logo" aria-hidden="true">🎙️</div>
+    <h1>실시간 다국어 통역</h1>
+    <p class="lead">한국어로 말하면 <b>English · 中文 · 日本語 · Tiếng Việt · ภาษาไทย</b><br>자막과 음성으로 동시에 — 최대 300명이 함께 듣습니다.</p>
+  </header>
+
+  <div class="home-grid">
+    <section class="card role-card">
+      <h2>🎤 발표자 (스피커)</h2>
+      <p>방을 만들고 마이크로 말하거나 글을 입력해 전송합니다. 참가자용 링크와 QR 코드가 바로 만들어집니다. 무료 모드로 즉시 동작하고, Gemini·OpenAI API 키를 연결하면 품질이 올라갑니다.</p>
+      <button id="goPresenter" class="btn btn-primary btn-lg btn-block" type="button">발표자로 시작</button>
+    </section>
+
+    <section class="card role-card">
+      <h2>🎧 청중 (참가자)</h2>
+      <p>발표자가 알려 준 <b>방 코드</b>를 입력하거나 QR·링크로 접속하세요. PIN 없이 바로 입장하고, 원하는 언어를 고르면 자막과 음성이 나옵니다.</p>
+      <form id="joinForm" class="join-form" autocomplete="off">
+        <input id="joinCode" class="input input-code" placeholder="방 코드 (예: K7M2)" maxlength="10" autocapitalize="characters" spellcheck="false" aria-label="방 코드" required>
+        <button class="btn btn-primary btn-lg" type="submit">입장</button>
+      </form>
+    </section>
+  </div>
+
+  <footer class="home-foot">
+    무료 모드(기본): 별도 설치·API 키 없이 5개 언어 번역 · API 연결 모드: 발표자 설정에서 Gemini 또는 OpenAI 키 입력(키는 발표자 브라우저에만 저장) · 음성 인식은 Chrome·Edge·Safari의 한국어 음성 엔진을 사용합니다.
+  </footer>
+</main>
+
+<!-- ===================== PRESENTER ===================== -->
+<main id="view-presenter" class="view">
+  <header class="bar">
+    <button class="btn btn-ghost btn-sm" id="pBack" type="button">← 홈</button>
+    <span class="bar-title">발표자 모드</span>
+    <button class="btn btn-ghost btn-sm" id="pEnd" type="button" hidden>세션 종료</button>
+  </header>
+
+  <!-- setup -->
+  <section id="pSetup" class="narrow">
+    <div class="card">
+      <h2>방 개설 · 발표자 입장</h2>
+      <label class="field">
+        <span>방 코드</span>
+        <div class="row">
+          <input id="setupRoom" class="input input-code" maxlength="10" autocapitalize="characters" spellcheck="false" placeholder="예: K7M2">
+          <button type="button" id="newRoomCode" class="btn btn-ghost" title="새 코드 만들기">↻ 새 코드</button>
+        </div>
+      </label>
+      <label class="field">
+        <span>발표자 PIN <small>— 청중에게 알려 줄 필요 없음 (방 관리·대본 내려받기 보호)</small></span>
+        <input id="setupPin" class="input" inputmode="numeric" maxlength="12" spellcheck="false" placeholder="예: 2468">
+      </label>
+      <div id="setupError" class="error" hidden></div>
+      <div style="height:.9rem"></div>
+      <button id="createRoomBtn" class="btn btn-primary btn-lg btn-block" type="button">방 개설하고 발표 시작</button>
+      <p class="hint" style="margin-top:.7rem">이미 만든 방 코드와 PIN을 입력하면 이어서 진행합니다. 같은 방 코드를 다른 사람이 만들면 PIN이 달라 거부됩니다.</p>
+    </div>
+  </section>
+
+  <!-- session -->
+  <section id="pSession" hidden>
+    <div class="p-grid">
+      <div class="p-col">
+
+        <!-- join info -->
+        <div class="card">
+          <div class="join-head">
+            <div>
+              <div class="label">방 코드 · 청중 접속</div>
+              <div id="pRoomCode" class="room-code">----</div>
+            </div>
+            <div id="pQr" class="qr-wrap" title="청중 접속 QR 코드"></div>
+          </div>
+          <div class="link-row">
+            <input id="pLink" class="input" readonly aria-label="청중 접속 링크">
+            <button id="copyLinkBtn" class="btn btn-primary" type="button">링크 복사</button>
+          </div>
+          <div class="row gap-sm">
+            <button id="qrBigBtn" class="btn btn-ghost btn-sm" type="button">🔍 QR 크게 보기</button>
+            <span class="hint">청중은 PIN 없이 접속 · QR 스캔 또는 링크 클릭 → 언어 선택</span>
+          </div>
+        </div>
+
+        <!-- speak control -->
+        <div class="card">
+          <div class="card-head">
+            <h2>말하기</h2>
+            <span id="engineBadge" class="badge">무료 모드</span>
+          </div>
+          <div class="mic-row">
+            <button id="micBtn" class="btn btn-mic btn-lg" type="button">🎤 마이크로 말하기</button>
+            <label class="switch"><input type="checkbox" id="autoSend" checked><span></span>자동 전송</label>
+          </div>
+          <div id="micStatus" class="mic-status">마이크 꺼짐</div>
+          <div id="interim" class="interim" aria-live="polite"></div>
+          <div class="send-row">
+            <textarea id="textInput" class="input textarea" rows="2" placeholder="말한 내용을 입력하거나 수정해 보내세요  (Enter 전송 · Shift+Enter 줄바꿈)"></textarea>
+            <button id="sendBtn" class="btn btn-primary btn-lg" type="button">전송</button>
+          </div>
+          <div id="sendStatus" class="hint"></div>
+        </div>
+
+        <!-- last broadcast -->
+        <div class="card">
+          <div class="card-head"><h2>방금 전송한 자막</h2><span id="pLastTime" class="hint"></span></div>
+          <div id="pLastKo" class="p-last-ko empty">아직 전송된 문장이 없습니다.</div>
+          <div id="pLastTr" class="tr-grid"></div>
+        </div>
+
+      </div>
+
+      <div class="p-col">
+
+        <!-- settings -->
+        <details class="card" id="settingsCard">
+          <summary><h2>⚙️ 번역 엔진 · 음성 설정</h2></summary>
+          <div class="settings-body">
+            <fieldset class="engine-group">
+              <legend>번역 엔진</legend>
+              <label class="radio"><input type="radio" name="engine" value="free" checked> <span><b>무료 모드</b> — 서버 무료 번역(Google → MyMemory 자동 대체). 키 불필요</span></label>
+              <label class="radio"><input type="radio" name="engine" value="gemini"> <span><b>Gemini API</b> — 5개국어를 한 번에 고품질 번역</span></label>
+              <label class="radio"><input type="radio" name="engine" value="openai"> <span><b>OpenAI API</b> — 5개국어를 한 번에 고품질 번역</span></label>
+            </fieldset>
+
+            <div id="apiKeyWrap" hidden>
+              <label class="field">
+                <span id="apiKeyLabel">API 키</span>
+                <div class="row">
+                  <input id="apiKey" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="API 키 붙여넣기">
+                  <button type="button" id="apiKeyToggle" class="btn btn-ghost">보기</button>
+                </div>
+              </label>
+              <label class="check"><input type="checkbox" id="fallbackFree" checked> API가 실패하면 무료 모드로 자동 전환</label>
+              <p class="hint" style="margin-top:.5rem">🔒 API 키는 <b>이 브라우저(localStorage)에만</b> 저장되며 서버·데이터베이스에 저장하거나 청중에게 보여 주지 않습니다. 번역 요청 때 1회성으로 전달됩니다.</p>
+            </div>
+
+            <hr>
+
+            <label class="check"><input type="checkbox" id="pEcho"> 이 기기에서도 번역을 소리로 듣기</label>
+            <div class="row gap-sm">
+              <select id="pEchoLang" class="input select" aria-label="발표자 음성 언어">
+                <option value="en">English</option>
+                <option value="zh-CN">中文</option>
+                <option value="ja">日本語</option>
+                <option value="vi">Tiếng Việt</option>
+                <option value="th">ภาษาไทย</option>
+              </select>
+              <select id="pEchoSpeed" class="input select" aria-label="발표자 음성 속도">
+                <option value="0.8">0.8x</option>
+                <option value="0.9">0.9x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.1">1.1x</option>
+                <option value="1.2">1.2x</option>
+                <option value="1.3">1.3x</option>
+              </select>
+            </div>
+            <p class="hint" style="margin-top:.45rem">⚠️ 마이크와 스피커를 동시에 켜면 하울링(삐 소리)이 생길 수 있습니다. 이어폰을 쓰거나 끄는 것을 권장합니다. 기본값은 꺼짐입니다.</p>
+          </div>
+        </details>
+
+        <!-- transcript export -->
+        <div class="card">
+          <div class="card-head"><h2>대본 저장</h2><span id="entryCount" class="hint">0문장</span></div>
+          <p class="hint">한국어 원문과 5개국어 번역을 시간순으로 정리한 <b>.txt</b> 파일을 내려받습니다. 수업 후 요약·정리에 그대로 넘길 수 있습니다.</p>
+          <div style="height:.7rem"></div>
+          <button id="downloadScriptBtn" class="btn btn-primary btn-block" type="button">💾 전체 대본 저장 (.txt)</button>
+        </div>
+
+        <!-- history -->
+        <div class="card">
+          <div class="card-head"><h2>자막 기록</h2><span class="hint">최신순</span></div>
+          <div id="pHistory" class="p-history"></div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ===================== AUDIENCE ===================== -->
+<main id="view-audience" class="view view-audience">
+  <header class="a-top">
+    <div class="a-room">
+      <button id="aHome" class="btn btn-ghost btn-sm" type="button" title="방 코드 변경">←</button>
+      <span class="a-badge">방 <b id="aRoomCode">----</b></span>
+      <span id="aStatus" class="status-dot connecting" title="연결 상태"></span>
+    </div>
+    <div class="a-actions">
+      <label class="switch"><input type="checkbox" id="aShowKo"><span></span>원문 함께</label>
+      <button id="aTheme" class="btn btn-ghost btn-sm" type="button" title="다크/라이트 모드 전환" aria-label="다크/라이트 모드 전환">🌙</button>
+    </div>
+  </header>
+
+  <nav id="aLangBar" class="lang-bar" aria-label="표시 언어 선택"></nav>
+
+  <div class="a-controls">
+    <button id="ttsBtn" class="btn btn-tts" type="button" aria-pressed="false">🔊 음성 듣기 켜기</button>
+    <label class="speed">말하기 속도
+      <select id="ttsSpeed" class="input select" aria-label="음성 말하기 속도">
+        <option value="0.8">0.8x</option>
+        <option value="0.9">0.9x</option>
+        <option value="1" selected>1.0x</option>
+        <option value="1.1">1.1x</option>
+        <option value="1.2">1.2x</option>
+        <option value="1.3">1.3x</option>
+      </select>
+    </label>
+    <span id="ttsNote" class="hint" role="status"></span>
+  </div>
+
+  <section class="stage" aria-live="polite">
+    <div id="capMeta" class="cap-meta"></div>
+    <div id="capText" class="cap-text waiting">발표를 기다리는 중…</div>
+    <div id="capKo" class="cap-ko" hidden></div>
+    <button id="unpinBtn" class="btn btn-ghost btn-sm" type="button" hidden>⤵ 최신 자막으로</button>
+  </section>
+
+  <div id="aError" class="error-box" hidden></div>
+
+  <section class="a-history-wrap">
+    <h2 class="a-history-title">이전 자막</h2>
+    <ol id="aHistory" class="a-history"></ol>
+  </section>
+</main>
+
+<!-- ===================== QR MODAL ===================== -->
+<div id="qrModal" class="modal" hidden role="dialog" aria-modal="true" aria-label="청중 접속 QR 코드 크게 보기">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>청중 접속 QR</h2>
+      <button id="qrModalClose" class="btn btn-ghost" type="button">✕ 닫기</button>
+    </div>
+    <div id="qrBig" class="qr-big"></div>
+    <div class="qr-big-code">방 코드 <b id="qrBigCode">----</b></div>
+    <div id="qrBigLink" class="qr-big-link"></div>
+  </div>
+</div>
+
+<script src="/vendor/qrcode.js" defer></script>
+<script src="/app.js" defer></script>
+</body>
+</html>

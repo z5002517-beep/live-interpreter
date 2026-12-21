@@ -1,0 +1,18 @@
+{
+  "name": "live-interpreter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "실시간 다국어 통역 웹앱 — 한국어 발표를 English·中文·日本語·Tiếng Việt·ภาษาไทย 자막과 음성으로 (최대 300명 동시 접속)",
+  "scripts": {
+    "dev": "netlify dev",
+    "test:translate": "node scripts/test-translate.mjs",
+    "test:local": "node scripts/test-local.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  },
+  "devDependencies": {
+    "qrcode-generator": "^2.0.4"
+  }
+}
