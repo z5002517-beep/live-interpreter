@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "netlify dev",
     "test:translate": "node scripts/test-translate.mjs",
-    "test:local": "node scripts/test-local.mjs"
+    "test:local": "node scripts/test-local.mjs",
+    "test:speech": "node scripts/test-speech.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.15"

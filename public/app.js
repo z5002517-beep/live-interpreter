@@ -297,6 +297,7 @@ const PR = {
   keys: { gemini: '', openai: '' },
   fallback: true,
   startedAt: null,
+  lastSent: null, // { norm, at } — last enqueued sentence, used to drop duplicates within 8s
 };
 const echoSpeaker = createSpeaker({
   onMissingVoice: (lang) => toast(`${LABEL[lang] || lang} 음성 엔진이 이 기기에 없습니다`, 'error'),
@@ -402,6 +403,7 @@ async function enterSession({ created = false } = {}) {
   $('#qrBigLink').textContent = url;
   renderQR($('#qrBig'), url);
 
+  PR.lastSent = null;
   PR.entries = loadLocalScript(PR.room);
   PR.latest = PR.entries.length ? PR.entries[PR.entries.length - 1] : null;
   renderPresenterAll();
@@ -512,11 +514,22 @@ function translateErrorText(err) {
   return e.length > 120 ? e.slice(0, 120) + '…' : e;
 }
 
-function enqueueSend(text) {
+function enqueueSend(text, opts = {}) {
   const t = String(text || '').trim();
-  if (!t) return;
+  if (!t) return false;
+  const norm = normSpeech(t);
+  const allowDup = !!(opts && opts.allowDup);
+  const now = Date.now();
+  // Android Chrome re-emits final results for the same sentence; drop an identical sentence
+  // that comes back within 8s of the last enqueue. User-typed text passes allowDup so a
+  // deliberate repeat is never lost.
+  if (!allowDup && PR.lastSent && PR.lastSent.norm === norm && now - PR.lastSent.at < SPEECH_DUP_WINDOW_MS) {
+    return false;
+  }
+  PR.lastSent = { norm, at: now };
   PR.queue.push(t);
   processQueue();
+  return true;
 }
 
 async function processQueue() {
@@ -625,7 +638,7 @@ function submitTextInput() {
   const t = ta.value.trim();
   if (!t) return;
   ta.value = '';
-  enqueueSend(t);
+  enqueueSend(t, { allowDup: true });
 }
 
 /* ------------------------------ transcript export ------------------------------ */
@@ -706,6 +719,132 @@ let rec = null;
 let micWanted = false;
 let micActive = false;
 
+/* Speech buffer — Android Chrome's Web Speech API keeps emitting cumulative prefixes with
+   isFinal=true while a sentence is still being spoken (e.g. 제일 → 제일 조선인에 → …) and
+   repeats the same text. A final result is therefore never sent immediately: text is merged
+   into speechBuf and flushed once as a whole sentence after a short silence. */
+const SPEECH_IDLE_MS = 1800;       // buffer unchanged for 1.8s → treat the sentence as finished
+const SPEECH_END_IDLE_MS = 800;    // sentence ending detected → flush sooner
+const SPEECH_DUP_WINDOW_MS = 8000; // identical text within 8s of the last send is dropped
+const SPEECH_END_RE = /(?:[.?!。？！]|(?:습니다|ㅂ니다|합니다|됩니다|입니다|있나요|없나요|할까요|인가요|볼까요|가요|네요|군요|세요|어요|아요|해요|돼요|죠))$/;
+
+let speechBuf = '';      // pending final text (normalized)
+let speechInterim = '';  // latest interim text (display only)
+let speechTimer = null;  // pending flush timer
+const speechSeen = new Set(); // finals already absorbed into the current speechBuf (stale repeats to ignore)
+
+function normSpeech(s) {
+  return String(s || '').replace(/\s+/g, ' ').trim();
+}
+
+function speechHasEnding(text) {
+  const t = normSpeech(text);
+  return t.length >= 4 && SPEECH_END_RE.test(t);
+}
+
+function renderInterim() {
+  const el = $('#interim');
+  if (!el) return;
+  let text = speechBuf;
+  if (speechInterim) {
+    if (!text) text = speechInterim;
+    else if (speechInterim.startsWith(text)) text = speechInterim;
+    else if (!text.startsWith(speechInterim)) text = text + ' ' + speechInterim;
+  }
+  el.textContent = text ? '… 듣고 있음: ' + text : '';
+}
+
+function scheduleSpeechFlush() {
+  clearTimeout(speechTimer);
+  speechTimer = null;
+  if (!speechBuf) return;
+  const delay = speechHasEnding(speechBuf) ? SPEECH_END_IDLE_MS : SPEECH_IDLE_MS;
+  speechTimer = setTimeout(() => {
+    speechTimer = null;
+    flushSpeechBuffer('timer');
+  }, delay);
+}
+
+/** Merge a non-overlapping continuation into an unfinished buffer.
+    "…오늘" + "오늘은" → "…오늘은", "…대해서" + "대해서 배우도록" → "…대해서 배우도록". */
+function mergeSpeechContinuation(buf, add) {
+  const max = Math.min(buf.length, add.length);
+  for (let k = max; k >= 1; k--) {
+    if (buf.slice(-k) !== add.slice(0, k)) continue;
+    // Only merge on a word boundary of the existing buffer (prevents partial-word gluing).
+    const before = buf[buf.length - k - 1];
+    if (k === buf.length || before === ' ' || /[.?!。？！]/.test(before || '')) {
+      return normSpeech(buf + add.slice(k));
+    }
+  }
+  return normSpeech(buf + ' ' + add);
+}
+
+/** Accumulate one isFinal result: ignore repeats, keep the longest cumulative prefix, merge
+    continuations, and flush when the speaker has clearly moved to a new sentence. */
+function handleSpeechFinal(raw) {
+  const txt = normSpeech(raw);
+  if (!txt) return;
+  if (speechSeen.has(txt)) {
+    // Stale repeat of a final already absorbed into this buffer — ignore, keep the timer.
+    return;
+  }
+  if (!speechBuf) {
+    speechBuf = txt;
+    speechSeen.add(txt);
+    scheduleSpeechFlush();
+    return;
+  }
+  if (txt === speechBuf) {
+    // Same cumulative text emitted again — ignore and keep the timer (no infinite reset).
+    return;
+  }
+  if (txt.startsWith(speechBuf)) {
+    // Cumulative prefix grew (제일 → 제일 조선인에 → …): keep the longer text.
+    speechBuf = txt;
+    speechSeen.add(txt);
+    scheduleSpeechFlush();
+    return;
+  }
+  if (speechBuf.startsWith(txt)) {
+    // Shorter prefix of what we already have (recognizer regression): ignore.
+    return;
+  }
+  if (speechHasEnding(speechBuf)) {
+    // The pending text is a finished sentence — send it and start a new buffer.
+    flushSpeechBuffer('new-sentence');
+    speechBuf = txt;
+  } else {
+    // Recognizer restarted mid-sentence (new result slot) — continue the same sentence.
+    speechBuf = mergeSpeechContinuation(speechBuf, txt);
+  }
+  speechSeen.add(txt);
+  scheduleSpeechFlush();
+}
+
+/** Send the buffered text once (or append it to the input box when 자동 전송 is off). */
+function flushSpeechBuffer(reason = '') {
+  clearTimeout(speechTimer);
+  speechTimer = null;
+  const text = normSpeech(speechBuf);
+  speechBuf = '';
+  speechInterim = '';
+  speechSeen.clear();
+  renderInterim();
+  if (!text) return false;
+  if ($('#autoSend').checked) {
+    if (!PR.room || !PR.pin) return false;
+    return enqueueSend(text, { source: 'mic' });
+  }
+  const ta = $('#textInput');
+  const cur = normSpeech(ta.value);
+  if (!cur || !cur.endsWith(text)) {
+    ta.value = (ta.value ? ta.value + ' ' : '') + text;
+    ta.focus();
+  }
+  return true;
+}
+
 function micSupported() { return !!SR; }
 
 function updateMicButtonOnly() {
@@ -730,7 +869,7 @@ function updateMicUI() {
   }
   if (micWanted) {
     st.textContent = micActive
-      ? '마이크 켜짐 — 한국어로 말씀하세요. 문장이 끝나면 자동으로 번역·전송됩니다.'
+      ? '마이크 켜짐 — 한국어로 말씀하세요. 말씀을 잠시 멈추거나 문장이 끝나면 한 문장씩 묶어 번역·전송합니다.'
       : '마이크 준비 중…';
     st.classList.toggle('on', micActive);
   } else {
@@ -767,23 +906,22 @@ function startMic() {
   r.onresult = (ev) => {
     if (rec !== r) return;
     let interim = '';
+    const finals = [];
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const res = ev.results[i];
-      const txt = String((res[0] && res[0].transcript) || '').trim();
+      const txt = normSpeech((res[0] && res[0].transcript) || '');
       if (res.isFinal) {
-        if (txt) {
-          if ($('#autoSend').checked) enqueueSend(txt);
-          else {
-            const ta = $('#textInput');
-            ta.value = (ta.value ? ta.value + ' ' : '') + txt;
-            ta.focus();
-          }
-        }
+        if (txt) finals.push(txt);
       } else if (txt) {
-        interim += txt + ' ';
+        interim = interim ? interim + ' ' + txt : txt;
       }
     }
-    $('#interim').textContent = interim.trim() ? '… ' + interim.trim() : '';
+    const prevInterim = speechInterim;
+    speechInterim = normSpeech(interim);
+    for (const t of finals) handleSpeechFinal(t);
+    // New interim text means the speaker is still talking — keep the pending buffer alive.
+    if (speechBuf && speechInterim && speechInterim !== prevInterim) scheduleSpeechFlush();
+    renderInterim();
   };
   r.onerror = (ev) => {
     if (rec !== r) return;
@@ -812,6 +950,10 @@ function startMic() {
   r.onend = () => {
     if (rec !== r) return;
     micActive = false;
+    // Chrome ends continuous recognition after silence: flush any buffered text once, then restart.
+    if (speechBuf) flushSpeechBuffer('recognition-end');
+    speechInterim = '';
+    renderInterim();
     const stillWanted = micWanted;
     if (stillWanted) {
       // Chrome ends continuous recognition after silence; restart automatically.
@@ -821,23 +963,33 @@ function startMic() {
   };
 
   try { r.start(); } catch (e) { /* already started */ }
-  $('#interim').textContent = '';
+  speechInterim = '';
+  renderInterim();
   updateMicUI();
 }
 
-function stopMic() {
+function stopMic({ flush = true } = {}) {
   micWanted = false;
   micActive = false;
+  if (flush && speechBuf) {
+    // Pressing stop sends the sentence still waiting in the buffer once.
+    flushSpeechBuffer('mic-stop');
+  } else {
+    clearTimeout(speechTimer);
+    speechTimer = null;
+    speechBuf = '';
+    speechInterim = '';
+    speechSeen.clear();
+    renderInterim();
+  }
   const r = rec;
   rec = null;
   if (r) { try { r.stop(); } catch { try { r.abort(); } catch {} } }
-  const interim = $('#interim');
-  if (interim) interim.textContent = '';
   if ($('#micBtn')) updateMicUI();
 }
 
 function stopPresenter() {
-  stopMic();
+  stopMic({ flush: false });
   echoSpeaker.setEnabled(false);
   const pe = $('#pEcho');
   if (pe && pe.checked) pe.checked = false;
@@ -846,6 +998,7 @@ function stopPresenter() {
 function endSession() {
   stopPresenter();
   PR.queue = [];
+  PR.lastSent = null;
   try { sessionStorage.removeItem('li_presenter'); } catch {}
   PR.room = null; PR.pin = null;
   go('/');
